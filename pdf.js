@@ -19,7 +19,7 @@ export function dimensoesJpeg(bytes) {
 }
 
 const codificar = texto => Buffer.from(String(texto).replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/[^\x20-\xff]/gu,'?'), 'latin1').toString('hex');
-const largura = 595.28, altura = 841.89, margem = 71, direita = largura - 40, area = direita - margem;
+const largura = 595.28, altura = 841.89, margem = 43, direita = largura - 36, area = direita - margem;
 const bytes = texto => Buffer.from(texto, 'ascii');
 const regular = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
 const negrito = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
@@ -62,9 +62,9 @@ export function gerarPdf(ficha, desejado, data = new Date()) {
     bytes('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>')];
   const gravar = objeto => objetos.push(objeto);
   const stream = (dados, atributos = '') => Buffer.concat([bytes('<< /Length ' + dados.length + ' ' + atributos + ' >>\nstream\n'), dados, bytes('\nendstream')]);
-  const paginas = [];
   const cacheFotos = new Map();
-  let pagina, y;
+  const pagina = {comandos:[], fotos:new Set()};
+  let y;
   const rendimentoEscolhido = rendimento(desejado, ficha.unidade);
   const topo = altura - 105;
   const limiteInferior = 62;
@@ -74,39 +74,7 @@ export function gerarPdf(ficha, desejado, data = new Date()) {
   function traco(pos) {
     pagina.comandos.push('0.67 0.65 0.63 RG 0.6 w ' + margem + ' ' + pos + ' m ' + direita + ' ' + pos + ' l S');
   }
-  function novaPagina() {
-    pagina = {comandos:[], fotos:new Set()};
-    paginas.push(pagina);
-    y = altura - 50;
-    if (paginas.length === 1) {
-      linha('FICHAS TÉCNICAS  /  CONFEITARIA', margem, y, 10, true, chocolate);
-    } else {
-      const nome = linhas(ficha.nome, 15, true);
-      linha(nome.length > 1 ? linhas(nome[0], 15, true, area - 18)[0] + '...' : nome[0], margem, y, 15, true, chocolate);
-      y -= 19;
-      linha(rendimentoEscolhido, margem, y, 12, true);
-    }
-    traco(y - 10);
-    y = topo;
-  }
-  function reservar(espaco) {
-    if (y - espaco < limiteInferior && y < topo) novaPagina();
-  }
-  const alturaTexto = (texto, tamanho, forte) => linhas(texto, tamanho, forte).length * (tamanho + 5) + 5;
-  function paragrafo(texto, tamanho = 13, forte = false, cor = tinta) {
-    for (const parte of linhas(texto, tamanho, forte)) {
-      reservar(tamanho + 5);
-      linha(parte, margem, y, tamanho, forte, cor);
-      y -= tamanho + 5;
-    }
-    y -= 5;
-  }
-  function secao(titulo) {
-    reservar(60);
-    y -= 12;
-    paragrafo(titulo, 20, true, chocolate);
-  }
-  function prepararImagem(origem, maxAltura) {
+  function prepararImagem(origem, maxAltura, maxLargura = area) {
     if (!origem) return null;
     if (!cacheFotos.has(origem)) {
       const dados = origem.startsWith('data:') ? Buffer.from(origem.split(',')[1], 'base64') : readFileSync(new URL('./public' + origem, import.meta.url));
@@ -116,131 +84,111 @@ export function gerarPdf(ficha, desejado, data = new Date()) {
       cacheFotos.set(origem, {id,largura,altura});
     }
     const foto = cacheFotos.get(origem);
-    const escala = Math.min(area / foto.largura, maxAltura / foto.altura);
+    const escala = Math.min(maxLargura / foto.largura, maxAltura / foto.altura);
     return {id:foto.id, h:foto.altura * escala, w:foto.largura * escala};
   }
-  function imagem(foto, x = margem) {
-    if (!foto) return;
-    const {h,w} = foto;
-    reservar(h + 15);
-    pagina.fotos.add(foto.id);
-    pagina.comandos.push('q ' + w + ' 0 0 ' + h + ' ' + x + ' ' + (y - h) + ' cm /I' + foto.id + ' Do Q');
-    y -= h + 15;
-  }
-  novaPagina();
-  paragrafo(ficha.nome, 28, true, chocolate);
-  paragrafo('Selecionado: ' + rendimentoEscolhido, 18, true);
-  paragrafo([ficha.categoria, 'Versão ' + ficha.versao + '.0', 'Gerado em ' + data.toLocaleDateString('pt-BR', { timeZone:'America/Sao_Paulo' })].filter(Boolean).join(' | '), 10);
-  if (ficha.descricao) paragrafo(ficha.descricao, 12);
-  imagem(prepararImagem(ficha.capa, 92));
-  paragrafo('Receita-base: ' + rendimento(ficha.base, ficha.unidade), 12);
-  for (const [rotulo, valor] of [['Peso ou tamanho por unidade', ficha.peso], ['Forma', ficha.forma], ['Capacidade por lote', ficha.lote && rendimento(ficha.lote, ficha.unidade)], ['Lotes necessários', lotes]]) {
-    if (valor) paragrafo(rotulo + ': ' + valor, 12);
-  }
-  const unidadeX = direita - 53;
-  const quantidadeX = unidadeX - 18;
-  const nomeLargura = quantidadeX - margem - 112;
-  reservar(105);
-  secao('Ingredientes');
-  function cabecalhoTabela() {
-    linha('Ingrediente', margem, y, 12, true);
-    linha('Quantidade', quantidadeX - medir('Quantidade',12,true), y, 12, true);
-    linha('Unidade', unidadeX, y, 12, true);
-    traco(y - 6);
-    y -= 23;
-  }
-  cabecalhoTabela();
-  for (const item of ingredientes) {
-    const nomes = linhas(item.nome, 13, false, nomeLargura);
-    const espaco = nomes.length * 19 + 8;
-    const anterior = pagina;
-    reservar(espaco <= topo - limiteInferior - 23 ? espaco : 50);
-    if (anterior !== pagina) cabecalhoTabela();
-    const quantidade = formatar(item.ajustada);
-    const tamanhoQuantidade = Math.min(14, 100 / medir(quantidade,1,true));
-    linha(quantidade, quantidadeX - medir(quantidade,tamanhoQuantidade,true), y, tamanhoQuantidade, true);
-    linha(item.unidade, unidadeX, y, 13);
-    for (const nome of nomes) {
-      const anterior = pagina;
-      reservar(19);
-      if (anterior !== pagina) cabecalhoTabela();
-      linha(nome, margem, y, 13);
-      y -= 19;
+  const esquerda = margem;
+  const borda = direita;
+  const larguraUtil = area;
+  const colunaA = larguraUtil * 0.36;
+  const intervalo = 23;
+  const xPreparo = esquerda + colunaA + intervalo;
+  const colunaB = borda - xPreparo;
+  const alto = altura - 33;
+  const baixo = 48;
+  y = alto;
+  function bloco(texto, x, w, tamanho = 10, forte = false, cor = tinta, depois = 5) {
+    for (const parte of linhas(texto, tamanho, forte, w)) {
+      linha(parte, x, y, tamanho, forte, cor);
+      y -= tamanho + 3;
     }
-    traco(y + 4);
+    y -= depois;
+  }
+  function divisoria(x, w, pos = y) {
+    pagina.comandos.push('0.74 0.71 0.68 RG 0.55 w ' + x + ' ' + pos + ' m ' + (x+w) + ' ' + pos + ' l S');
+  }
+  function titulo(texto,x,w) {
+    bloco(texto,x,w,12,true,chocolate,3);
+    divisoria(x,w,y + 5);
     y -= 8;
   }
-  if (ingredientes.some(item => item.fracao)) paragrafo('Atenção: há ingredientes em unidades fracionadas.', 10, true);
-  ficha.etapas.forEach((etapa, i) => {
-    const tit = (i + 1) + '. ' + etapa.titulo;
-    const tempo = [etapa.tempo && 'Tempo: ' + etapa.tempo, etapa.temperatura && 'Temperatura: ' + etapa.temperatura].filter(Boolean).join('  |  ');
-    const equipamento = etapa.equipamentos && 'Equipamentos: ' + etapa.equipamentos;
-    const ponto = etapa.ponto ? linhas('Ponto esperado: ' + etapa.ponto, 13, true, area - 24) : [];
-    const foto = prepararImagem(etapa.foto, 143);
-    const espaco = alturaTexto(tit,17,true) + alturaTexto(etapa.instrucoes,13,false)
-      + (tempo ? alturaTexto(tempo,13,true) : 0) + (equipamento ? alturaTexto(equipamento,12,false) : 0)
-      + (ponto.length ? ponto.length * 18 + 14 : 0) + (foto ? foto.h + 15 : 0) + 12 + (i === 0 ? 42 : 0);
-    reservar(espaco <= topo - limiteInferior ? espaco : (i === 0 ? 112 : 72));
-    if (i === 0) secao('Modo de preparo');
-    paragrafo(tit, 17, true, chocolate);
-    if (tempo) paragrafo(tempo, 13, true);
-    if (equipamento) paragrafo(equipamento, 12);
-    paragrafo(etapa.instrucoes);
-    imagem(foto);
-    while (ponto.length) {
-      reservar(Math.min(ponto.length * 18 + 14, topo - limiteInferior - 18));
-      const grupo = ponto.splice(0, Math.floor((y - limiteInferior - 14) / 18));
-      const caixa = grupo.length * 18 + 9;
-      pagina.comandos.push('0.72 0.69 0.66 RG 0.8 w ' + margem + ' ' + (y - caixa + 6) + ' ' + area + ' ' + caixa + ' re S');
-      grupo.forEach((parte, j) => linha(parte, margem + 12, y - 10 - j * 18, 13, true));
-      y -= caixa + 5;
-    }
-    y -= 12;
-  });
-  const finais = [['Montagem e acabamento', ficha.montagem], ['Conservação', ficha.conservacao], ['Validade', ficha.validade], ['Observações', ficha.observacoes]].filter(([,valor]) => valor);
+  function retrato(origem,maxAltura,maxLargura,x) {
+    const foto = prepararImagem(origem,maxAltura,maxLargura);
+    if (!foto) return;
+    pagina.fotos.add(foto.id);
+    pagina.comandos.push('q ' + foto.w + ' 0 0 ' + foto.h + ' ' + x + ' ' + (y - foto.h + 5) + ' cm /I' + foto.id + ' Do Q');
+    y -= foto.h + 8;
+  }
+  bloco('FICHAS TÉCNICAS  /  CONFEITARIA', esquerda, larguraUtil, 8, true, chocolate, 13);
+  bloco(ficha.nome, esquerda, larguraUtil, 23, true, chocolate);
+  bloco('Rendimento selecionado: ' + rendimentoEscolhido, esquerda, larguraUtil, 13, true, tinta, 4);
+  bloco([ficha.categoria,'Versão ' + ficha.versao + '.0','Gerado em ' + data.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})].filter(Boolean).join(' | '),esquerda,larguraUtil,8.5,false,tinta,5);
+  if (ficha.descricao) bloco(ficha.descricao,esquerda,larguraUtil,9,false,tinta,7);
+  divisoria(esquerda,larguraUtil,y + 4);
+  y -= 11;
+  const inicioColunas = y;
+
+  retrato(ficha.capa,87,colunaA,esquerda);
+  titulo('Rendimento',esquerda,colunaA);
+  for (const [rotulo, valor] of [
+    ['Receita-base',rendimento(ficha.base,ficha.unidade)], ['Peso ou tamanho por unidade',ficha.peso], ['Forma',ficha.forma],
+    ['Capacidade por lote',ficha.lote && rendimento(ficha.lote,ficha.unidade)], ['Lotes necessários',lotes]
+  ]) {
+    if (valor) bloco(rotulo + ': ' + valor,esquerda,colunaA,9,false,tinta,2);
+  }
+  y -= 7;
+  titulo('Ingredientes',esquerda,colunaA);
+  const larguraNome = colunaA * 0.61;
+  for (const item of ingredientes) {
+    const valor = formatar(item.ajustada) + ' ' + item.unidade + (item.fracao ? ' *' : '');
+    const tamanho = Math.min(10, (colunaA - larguraNome - 8)/medir(valor,1,true));
+    linha(valor,esquerda + colunaA - medir(valor,tamanho,true),y,tamanho,true);
+    bloco(item.nome,esquerda,larguraNome,9.5,false,tinta,5);
+    divisoria(esquerda,colunaA,y + 10);
+  }
+  if (ingredientes.some(item => item.fracao)) bloco('* Há ingredientes em unidades fracionadas.',esquerda,colunaA,8.5,true);
+  y -= 7;
+  const finais = [['Montagem e acabamento',ficha.montagem], ['Conservação',ficha.conservacao], ['Validade',ficha.validade], ['Observações',ficha.observacoes]].filter(([,valor]) => valor);
   if (finais.length || ficha.final) {
-    const foto = prepararImagem(ficha.final, 82);
-    const textos = finais.map(([chave, valor]) => chave + ': ' + valor);
-    const linhasLaterais = foto && foto.w <= area / 2
-      ? textos.map(texto => linhas(texto, 13, false, area - foto.w - 22))
-      : [];
-    const ladoALado = linhasLaterais.length && linhasLaterais.reduce((soma, grupo) => soma + grupo.length * 18 + 5, 0) <= foto.h;
-    if (ladoALado) reservar(42 + 21 + foto.h + 15);
-    secao('Informações finais');
-    if (ladoALado) {
-      const inicio = y;
-      for (const grupo of linhasLaterais) {
-        for (const parte of grupo) {
-          linha(parte, margem, y, 13);
-          y -= 18;
-        }
-        y -= 5;
-      }
-      y = inicio;
-      linha('Padrão final', direita - foto.w, y, 11, true);
-      y -= 21;
-      imagem(foto, direita - foto.w);
-    } else {
-      for (const texto of textos) paragrafo(texto);
-      if (foto) {
-        reservar(alturaTexto('Padrão final',11,true) + foto.h + 15);
-        paragrafo('Padrão final', 11, true);
-        imagem(foto);
-      }
+    titulo('Informações finais',esquerda,colunaA);
+    for (const [chave,valor] of finais) bloco(chave + ': ' + valor,esquerda,colunaA,9,false,tinta,5);
+    if (ficha.final) {
+      bloco('Padrão final',esquerda,colunaA,9,true,tinta,3);
+      retrato(ficha.final,75,colunaA,esquerda);
     }
   }
-  const ids = paginas.map((item, i) => {
-    pagina = item;
-    traco(49);
-    linha('FICHA TÉCNICA  /  VERSÃO ' + ficha.versao + '.0', margem, 33, 9);
-    const numeroPagina = 'Página ' + (i + 1) + ' de ' + paginas.length;
-    linha(numeroPagina, direita - medir(numeroPagina,10,true), 33, 10, true);
-    const conteudo = gravar(stream(bytes(item.comandos.join('\n'))));
-    const imagens = [...item.fotos].map(id => '/I' + id + ' ' + id + ' 0 R').join(' ');
-    return gravar(bytes('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + largura + ' ' + altura + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ' + imagens + ' >> >> /Contents ' + conteudo + ' 0 R >>'));
+  const fimEsquerda = y;
+
+  y = inicioColunas;
+  titulo('Modo de preparo',xPreparo,colunaB);
+  ficha.etapas.forEach((etapa,i) => {
+    bloco((i + 1) + '. ' + etapa.titulo,xPreparo,colunaB,12,true,chocolate,3);
+    const tempo = [etapa.tempo && 'Tempo: ' + etapa.tempo, etapa.temperatura && 'Temperatura: ' + etapa.temperatura].filter(Boolean).join('  |  ');
+    if (tempo) bloco(tempo,xPreparo,colunaB,9,true,tinta,3);
+    if (etapa.equipamentos) bloco('Equipamentos: ' + etapa.equipamentos,xPreparo,colunaB,9,false,tinta,3);
+    bloco(etapa.instrucoes,xPreparo,colunaB,10,false,tinta,5);
+    if (etapa.foto) retrato(etapa.foto,91,colunaB,xPreparo);
+    if (etapa.ponto) bloco('Ponto esperado: ' + etapa.ponto,xPreparo,colunaB,9.5,true,tinta,5);
+    if (i < ficha.etapas.length - 1) divisoria(xPreparo,colunaB,y + 3);
+    y -= 10;
   });
+  const fimConteudo = Math.min(fimEsquerda,y);
+  // Meça as duas colunas antes de reduzir o conteúdo para a área imprimível.
+  const escala = Math.min(1,(alto - baixo)/(alto - fimConteudo));
+  pagina.comandos = [
+    'q ' + escala.toFixed(8) + ' 0 0 ' + escala.toFixed(8) + ' ' + (esquerda * (1-escala)) + ' ' + (alto * (1-escala)) + ' cm',
+    ...pagina.comandos,
+    'Q'
+  ];
+  traco(49);
+  linha('FICHA TÉCNICA  /  VERSÃO ' + ficha.versao + '.0', margem, 33, 9);
+  const numeroPagina = 'Página 1 de 1';
+  linha(numeroPagina, direita - medir(numeroPagina,10,true), 33, 10, true);
+  const conteudo = gravar(stream(bytes(pagina.comandos.join('\n'))));
+  const imagens = [...pagina.fotos].map(id => '/I' + id + ' ' + id + ' 0 R').join(' ');
+  const idPagina = gravar(bytes('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + largura + ' ' + altura + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ' + imagens + ' >> >> /Contents ' + conteudo + ' 0 R >>'));
   objetos[0] = bytes('<< /Type /Catalog /Pages 2 0 R >>');
-  objetos[1] = bytes('<< /Type /Pages /Count ' + ids.length + ' /Kids [' + ids.map(id => id + ' 0 R').join(' ') + '] >>');
+  objetos[1] = bytes('<< /Type /Pages /Count 1 /Kids [' + idPagina + ' 0 R] >>');
   const blocos = [Buffer.from('%PDF-1.4\n%âãÏÓ\n', 'latin1')];
   const posicoes = ['0000000000 65535 f \n'];
   let posicao = blocos[0].length;
