@@ -23,7 +23,7 @@ Abra [a aplicação](http://127.0.0.1:4173/). O banco é criado em `dados/fichas
 
 Para gerar o instalador no Windows x64, execute `npm ci` e `npm run empacotar:windows`. O build empacota o Electron com electron-builder e compila o instalador com o compilador do .NET Framework do Windows. O instalador sai em `dist/` e é gerado sem assinatura digital. Feche o aplicativo antes de instalar uma atualização.
 
-[Download da versão anterior, 1.0.0](https://drive.google.com/file/d/1Ml30nRzlREC5elVdbQJS3r2cIuCO9pKo/view?usp=sharing)
+[Download da versão atual 1.0.2](https://drive.google.com/file/d/1_djS31NL63NGGd069weqOZHH8b9vjQ3E/view?usp=sharing)
 
 ## Cadastrar e exportar
 
