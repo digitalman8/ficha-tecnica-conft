@@ -179,23 +179,23 @@ test('PDF A4 inclui as quantidades ajustadas, instruções, fotos e texto seleci
   assert.ok(raw.startsWith('%PDF-1.4'));
   assert.match(raw,/\/MediaBox \[0 0 595\.28 841\.89\]/);
   assert.match(raw,/\/BaseFont \/Helvetica-Bold/);
-  assert.equal(raw.match(/\/Type \/Pages \/Count (\d+)/)?.[1], '2');
+  assert.equal(raw.match(/\/Type \/Pages \/Count (\d+)/)?.[1], '1');
   assert.match(raw,/\/Subtype \/Image/);
   assert.equal((raw.match(/\/Subtype \/Image/g) ?? []).length,2);
   assert.equal((raw.match(/\/I\d+ Do Q/g) ?? []).length,3);
   assert.match(texto,/Versão 1\.0 \| Gerado em 24\/11\/2026/);
-  assert.match(texto,/Selecionado: 24 unidades/);
-  assert.match(texto,/Página 1 de 2\nBrownie tradicional\n24 unidades/);
+  assert.match(texto,/Rendimento selecionado: 24 unidades/);
+  assert.match(texto,/Página 1 de 1/);
   assert.match(texto,/Receita-base: 12 unidades/);
   assert.match(texto,/Chocolate meio amargo/);
-  assert.match(texto,/^400$/m);
-  assert.match(texto,/^6$/m);
+  assert.match(texto,/^400 g$/m);
+  assert.match(texto,/^6 un\.$/m);
   assert.match(texto,/Ponto esperado: Mistura lisa e brilhante/);
   assert.match(texto,/4\. Assar/);
   assert.doesNotMatch(texto,/Validade:/);
   assert.equal(brownie.ingredientes[0].quantidade,200);
 });
-test('PDF multipágina tem paginação, imagem de etapa e referências válidas', () => {
+test('PDF reduz ficha extensa para uma folha e mantém todas as imagens e referências', () => {
   const etapas = Array.from({length:12},(_,i) => ({
     titulo:'Preparação ' + (i + 1), instrucoes:('Misture delicadamente e confira a consistência. ').repeat(20),
     foto:brownie.etapas[1].foto, ponto:'Conferência ' + (i+1)
@@ -203,10 +203,13 @@ test('PDF multipágina tem paginação, imagem de etapa e referências válidas'
   const PDF = gerarPdf({...brownie,etapas},24);
   const raw = PDF.toString('latin1');
   const total = Number(raw.match(/\/Type \/Pages \/Count (\d+)/)[1]);
-  assert.ok(total >= 4);
+  assert.equal(total,1);
+  const escala = Number(raw.match(/\nq ([\d.]+) 0 0 [\d.]+ [\d.]+ [\d.]+ cm/)?.[1]);
+  assert.ok(escala > 0 && escala < 1);
   const texto = pdfTexto(PDF);
   assert.match(texto,new RegExp('Página ' + total + ' de ' + total));
   assert.match(texto,/Conferência 12/);
+  assert.match(texto,/12\. Preparação 12/);
   assert.equal((raw.match(/\/I\d+ Do Q/g) ?? []).length,14);
   const inicio = Number(raw.match(/startxref\n(\d+)/)[1]);
   assert.equal(raw.slice(inicio,inicio + 4),'xref');

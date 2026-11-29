@@ -25,6 +25,8 @@ Abra [a aplicação](http://127.0.0.1:4173/). O banco é criado em `dados/fichas
 
 Durante o preparo, marque os ingredientes que já separou. A lista é reiniciada ao abrir outra ficha ou mudar o rendimento. A opção **Manter a tela ligada**, junto às etapas, funciona enquanto a ficha estiver visível em um navegador compatível.
 
+O PDF exportado usa uma única folha A4 em retrato. O conteúdo é distribuído em duas colunas e reduzido automaticamente quando necessário. Em fichas extensas, o texto impresso pode ficar pequeno.
+
 ## Backup pelo catálogo
 
 Abra **Backup das fichas → Baixar backup** para guardar um arquivo JSON com fichas ativas e arquivadas, ingredientes, etapas e fotos. O arquivo contém os dados das fichas e deve ser guardado em um local de sua confiança.
@@ -36,7 +38,7 @@ Use **Restaurar backup** para selecionar o JSON e verificar a prévia. A restaur
 - `server.js` serve a interface e a API local de fichas e exportação.
 - `banco.js` valida e persiste os dados no SQLite por meio de transações. Ingredientes e etapas têm identidade e ordem próprias. As fotos ficam no mesmo banco.
 - `public/` contém a interface, o editor e o cálculo compartilhado de rendimento.
-- `pdf.js` gera páginas A4, texto selecionável e imagens proporcionais a partir dos dados.
+- `pdf.js` gera uma página A4, texto selecionável e imagens proporcionais a partir dos dados.
 - `exemplos.js` e `public/fotos/` trazem as fichas fictícias e as fotos recortadas do mockup.
 - `app.test.js` cobre cálculo, persistência e exportação.
 
